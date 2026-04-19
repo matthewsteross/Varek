@@ -13,14 +13,14 @@ pip install -r requirements.txt
 
 ### 2. Create the Ollama model
 ```
-ollama create varek-gemma3 -f Modelfile_varek_gemma3
+ollama create varek-llama3 -f Modelfile_varek_llama3
 ```
 
 ### 3. Configure environment
 Copy `.env.example` to `.env`:
 ```
 OLLAMA_BASE_URL=http://localhost:11434
-OLLAMA_MODEL=varek-gemma3
+OLLAMA_MODEL=varek-llama3
 ```
 
 ### 4. Add portraits
@@ -63,7 +63,7 @@ Open `http://localhost:8000`
 ```
 varek/
 ├── server.py
-├── Modelfile_varek_gemma3
+├── Modelfile_varek_llama3
 ├── requirements.txt
 ├── .env.example
 ├── .env
