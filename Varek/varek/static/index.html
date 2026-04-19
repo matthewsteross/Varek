@@ -283,6 +283,76 @@
     overflow: hidden;
   }
 
+
+  /* ===== SIDEBAR & CHARACTER PANEL ===== */
+  .sidebar {
+    width: 240px;
+    min-width: 240px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    opacity: 0;
+    transform: translateX(-10px);
+    transition: opacity 0.6s ease, transform 0.6s ease;
+  }
+  .sidebar.visible { opacity: 1; transform: translateX(0); }
+
+  .character-panel {
+    background: rgba(17,13,7,0.95);
+    border: 1px solid rgba(138,106,31,0.3);
+    padding: 16px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+  }
+  .cp-name {
+    font-family: 'Cinzel Decorative', serif;
+    font-size: 1.1rem;
+    color: var(--gold-bright);
+    margin-bottom: 2px;
+    text-shadow: 0 0 10px rgba(201,150,42,0.2);
+  }
+  .cp-bg {
+    font-family: 'IM Fell English', serif;
+    font-style: italic;
+    font-size: 0.8rem;
+    color: var(--ash);
+  }
+  .cp-divider {
+    width: 100%; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--gold-dim), transparent);
+    margin: 12px 0;
+  }
+  .cp-stat {
+    font-family: 'Crimson Text', serif;
+    font-size: 0.95rem;
+    margin-bottom: 6px;
+    line-height: 1.4;
+  }
+  .cp-label {
+    color: var(--dim);
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    display: block;
+    margin-bottom: 2px;
+  }
+  .cp-val {
+    color: var(--parchment-mid);
+    transition: color 0.4s ease;
+  }
+
+  .portrait-panel {
+    width: 100%;
+    min-width: unset;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: thin;
+    scrollbar-color: var(--gold-dim) transparent;
+  }
+  /* Override old portrait-panel opacity logic since sidebar wraps it */
+
   /* Portrait sidebar */
   .portrait-panel {
     width: 200px;
@@ -293,7 +363,7 @@
     overflow-y: auto;
     overflow-x: hidden;
     opacity: 0;
-    transform: translateX(-8px);
+
     transition: opacity 0.5s ease, transform 0.5s ease;
     scrollbar-width: thin;
     scrollbar-color: var(--gold-dim) transparent;
@@ -820,7 +890,17 @@
   </div>
 
   <div class="game-body">
-    <div class="portrait-panel" id="portrait-panel"></div>
+    <div class="sidebar" id="sidebar">
+      <div class="character-panel">
+        <div class="cp-name" id="cp-name">Unknown</div>
+        <div class="cp-bg" id="cp-bg">Stranger</div>
+        <div class="cp-divider"></div>
+        <div class="cp-stat"><span class="cp-label">Condition</span> <span class="cp-val" id="cp-health">Healthy</span></div>
+        <div class="cp-stat"><span class="cp-label">Wealth</span> <span class="cp-val" id="cp-wealth">Penniless</span></div>
+        <div class="cp-stat"><span class="cp-label">Inventory</span> <span class="cp-val" id="cp-inventory">Nothing</span></div>
+      </div>
+      <div class="portrait-panel" id="portrait-panel"></div>
+    </div>
 
     <div class="narrative-pane">
       <div class="corner-decor tl"></div>
@@ -910,6 +990,9 @@ function startGame() {
 
   document.getElementById('intro-screen').classList.add('hidden');
   document.getElementById('app').style.opacity = '1';
+  document.getElementById('sidebar').classList.add('visible');
+  document.getElementById('cp-name').textContent = playerData.name;
+  document.getElementById('cp-bg').textContent = playerData.background;
 
   sendToNarrator(
     `Begin the story. The player character is ${playerData.name}, ${playerData.age} years old, ${playerData.gender}. ` +
@@ -961,6 +1044,9 @@ async function sendToNarrator(userMessage, displayMessage = null) {
         currentLocation: document.getElementById('status-location').textContent,
         currentTime:     document.getElementById('status-time').textContent,
         currentRole:     document.getElementById('status-role').textContent,
+        currentHealth:   document.getElementById('cp-health').textContent,
+        currentWealth:   document.getElementById('cp-wealth').textContent,
+        currentInventory: document.getElementById('cp-inventory').textContent,
         turnNumber,
       }),
     });
@@ -1180,6 +1266,7 @@ function handleParsedResponse(parsed) {
   updatePortraits(parsed.characters || (parsed.character ? [parsed.character] : []));
   logNarrative(parsed.narrative);
   updateStatus(parsed.location, parsed.time, parsed.role);
+  updateMechanics(parsed.health, parsed.wealth, parsed.inventory);
 }
 
 function addNarrativeBlock(text) {
@@ -1256,6 +1343,34 @@ function updateStatus(location, time, role) {
   }
   if (role && role !== 'null') {
     document.getElementById('status-role').textContent = role;
+  }
+}
+
+
+function updateMechanics(health, wealth, inventory) {
+  if (health && health !== 'null') {
+    const el = document.getElementById('cp-health');
+    if (el.textContent !== health) {
+      el.style.color = 'var(--gold-bright)';
+      el.textContent = health;
+      setTimeout(() => { el.style.color = ''; }, 1600);
+    }
+  }
+  if (wealth && wealth !== 'null') {
+    const el = document.getElementById('cp-wealth');
+    if (el.textContent !== wealth) {
+      el.style.color = 'var(--gold-bright)';
+      el.textContent = wealth;
+      setTimeout(() => { el.style.color = ''; }, 1600);
+    }
+  }
+  if (inventory && inventory !== 'null') {
+    const el = document.getElementById('cp-inventory');
+    if (el.textContent !== inventory) {
+      el.style.color = 'var(--gold-bright)';
+      el.textContent = inventory;
+      setTimeout(() => { el.style.color = ''; }, 1600);
+    }
   }
 }
 
@@ -1350,6 +1465,11 @@ function saveGame() {
       time:     document.getElementById('status-time').textContent,
       role:     document.getElementById('status-role').textContent,
     },
+    mechanics: {
+      health:    document.getElementById('cp-health').textContent,
+      wealth:    document.getElementById('cp-wealth').textContent,
+      inventory: document.getElementById('cp-inventory').textContent,
+    },
   };
 
   const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
@@ -1387,6 +1507,14 @@ function loadGame(event, fromIntro) {
         if (state.status.time)     document.getElementById('status-time').textContent     = state.status.time;
         if (state.status.role)     document.getElementById('status-role').textContent     = state.status.role;
       }
+      if (state.mechanics) {
+        if (state.mechanics.health)    document.getElementById('cp-health').textContent = state.mechanics.health;
+        if (state.mechanics.wealth)    document.getElementById('cp-wealth').textContent = state.mechanics.wealth;
+        if (state.mechanics.inventory) document.getElementById('cp-inventory').textContent = state.mechanics.inventory;
+      }
+      document.getElementById('sidebar').classList.add('visible');
+      document.getElementById('cp-name').textContent = playerData.name || 'Unknown';
+      document.getElementById('cp-bg').textContent = playerData.background || 'Stranger';
 
       // Reconstruct display from narrativeLog (v5+) or fall back to re-parsing history (v4-)
       const content = document.getElementById('narrative-content');

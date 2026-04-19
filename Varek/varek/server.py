@@ -24,7 +24,7 @@ app.add_middleware(
 )
 
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
-OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "varek-gemma3")
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "varek-llama3")
 
 SUMMARIZE_AFTER_PAIRS = 10
 MAX_MESSAGES = 30
@@ -161,6 +161,12 @@ Background: {background}
 
 Use their name sometimes. Mention their appearance when it matters. Their background affects how NPCs treat them.
 
+MECHANICS:
+- Track the player's condition, wealth, and inventory.
+- Whenever their physical state changes (e.g. injured, tired, healed), output a tag: [HEALTH: New Status]
+- Whenever their money/valuables change, output a tag: [WEALTH: New Status]
+- Whenever they gain or lose an important item, output a tag: [INVENTORY: New Inventory List]
+
 FAMILIAR RULES (Delea and Olver):
 - They are fragments of the dead god in child shapes. Only one can bond with the player.
 - The bond only happens after many sessions of genuine care. At least 5-6 meaningful kind interactions.
@@ -240,7 +246,9 @@ async def prepare_messages(messages: list, model: str) -> list:
 # ===== RESPONSE PARSING =====
 
 def _parse_response(raw: str, current_location: str = "Varek", current_time: str = "Dawn",
-                     current_role: str = "Stranger", turn_number: int = 0) -> dict:
+                     current_role: str = "Stranger", turn_number: int = 0,
+                     current_health: str = "Healthy", current_wealth: str = "Penniless",
+                     current_inventory: str = "Nothing") -> dict:
     """Parse narrative from Ollama. Tries JSON first, falls back to plain text.
     Uses server-side detection as fallback for location/character/time."""
     text = raw.strip()
@@ -253,7 +261,7 @@ def _parse_response(raw: str, current_location: str = "Varek", current_time: str
         if start != -1 and end > 0:
             parsed = json.loads(clean[start:end])
             if "narrative" in parsed:
-                for key in ["narrative", "location", "time", "role", "ooc"]:
+                for key in ["narrative", "location", "time", "role", "ooc", "health", "wealth", "inventory"]:
                     if isinstance(parsed.get(key), str):
                         parsed[key] = clean_text(parsed[key])
                 if not parsed.get("characters"):
@@ -282,6 +290,9 @@ def _parse_response(raw: str, current_location: str = "Varek", current_time: str
     location = current_location
     time_of_day = current_time
     role = current_role
+    health = current_health
+    wealth = current_wealth
+    inventory = current_inventory
     familiar_bond = None
     familiar_abandoned = None
 
@@ -298,6 +309,21 @@ def _parse_response(raw: str, current_location: str = "Varek", current_time: str
         role = status_match.group(3).strip()
         text = text[:status_match.start()] + text[status_match.end():]
 
+    health_match = re.search(r'\[HEALTH:\s*(.+?)\s*\]', text, re.IGNORECASE)
+    if health_match:
+        health = health_match.group(1).strip()
+        text = text[:health_match.start()] + text[health_match.end():]
+
+    wealth_match = re.search(r'\[WEALTH:\s*(.+?)\s*\]', text, re.IGNORECASE)
+    if wealth_match:
+        wealth = wealth_match.group(1).strip()
+        text = text[:wealth_match.start()] + text[wealth_match.end():]
+
+    inventory_match = re.search(r'\[INVENTORY:\s*(.+?)\s*\]', text, re.IGNORECASE)
+    if inventory_match:
+        inventory = inventory_match.group(1).strip()
+        text = text[:inventory_match.start()] + text[inventory_match.end():]
+
     # Extract [BOND: ...]
     bond_match = re.search(r'\[BOND:\s*(delea|olver)\s*\]', text, re.IGNORECASE)
     if bond_match:
@@ -311,7 +337,7 @@ def _parse_response(raw: str, current_location: str = "Varek", current_time: str
         text = text[:abandon_match.start()] + text[abandon_match.end():]
 
     # Clean leftover bracketed meta
-    text = re.sub(r'\[(?:LOCATION|TIME|ROLE|STATUS|CHARACTER|SETTING|SCENE)[^\]]*\]', '', text, flags=re.IGNORECASE)
+    text = re.sub(r'\[(?:LOCATION|TIME|ROLE|STATUS|CHARACTER|SETTING|SCENE|HEALTH|WEALTH|INVENTORY)[^\]]*\]', '', text, flags=re.IGNORECASE)
 
     narrative = clean_text(text.strip())
 
@@ -330,6 +356,9 @@ def _parse_response(raw: str, current_location: str = "Varek", current_time: str
         "location": location,
         "time": time_of_day,
         "role": role,
+        "health": health,
+        "wealth": wealth,
+        "inventory": inventory,
         "character": characters[0] if characters else None,
         "characters": characters,
         "familiar_bond": familiar_bond,
@@ -361,6 +390,9 @@ async def narrate(request: Request):
     current_time = body.get("currentTime", "Dawn")
     current_role = body.get("currentRole", "Stranger")
     turn_number = body.get("turnNumber", 0)
+    current_health = body.get("currentHealth", "Healthy")
+    current_wealth = body.get("currentWealth", "Penniless")
+    current_inventory = body.get("currentInventory", "Nothing")
 
     if not messages:
         raise HTTPException(status_code=400, detail="No messages provided")
@@ -408,7 +440,7 @@ async def narrate(request: Request):
             yield f"data: {json.dumps({'type': 'error', 'message': str(e)})}\n\n"
             return
 
-        parsed = _parse_response(accumulated, current_location, current_time, current_role, turn_number)
+        parsed = _parse_response(accumulated, current_location, current_time, current_role, turn_number, current_health, current_wealth, current_inventory)
         yield f"data: {json.dumps({'type': 'done', **parsed})}\n\n"
 
     return StreamingResponse(
